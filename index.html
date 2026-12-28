@@ -93,10 +93,26 @@
         try { osc.stop(); } catch (_) {}
       });
       alarmOscillators = [];
-      if (audioContext) {
-        audioContext.close().catch(() => {});
-        audioContext = null;
-      }
+      // Keep the click-unlocked AudioContext alive until reset.
+    }
+
+    function beep() {
+      if (!audioContext || audioContext.state === 'closed') return;
+      const now = audioContext.currentTime;
+      [880, 1175].forEach(frequency => {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(frequency, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.55, now + 0.025);
+        gain.gain.setValueAtTime(0.55, now + 0.20);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + 0.28);
+      });
     }
 
     function startAlarm() {
@@ -105,31 +121,15 @@
       stopButton.style.display = 'block';
       playButton.style.display = 'none';
 
-      // Start a repeating, piercing two-tone alarm. Browser/device volume still applies.
-      try {
-        audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        audioContext.resume();
-        alarmTimer = setInterval(() => {
-          if (!audioContext || audioContext.state === 'closed') return;
-          const now = audioContext.currentTime;
-          [880, 1175].forEach((frequency, index) => {
-            const oscillator = audioContext.createOscillator();
-            const gain = audioContext.createGain();
-            oscillator.type = 'square';
-            oscillator.frequency.value = frequency;
-            gain.gain.setValueAtTime(0.0001, now);
-            gain.gain.exponentialRampToValueAtTime(0.24, now + 0.025);
-            gain.gain.setValueAtTime(0.24, now + 0.22);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-            oscillator.connect(gain);
-            gain.connect(audioContext.destination);
-            oscillator.start(now);
-            oscillator.stop(now + 0.3);
-            alarmOscillators.push(oscillator);
-          });
-        }, 360);
-      } catch (error) {
-        status.textContent = 'TIME IS UP. Tap STOP when ready.';
+      if (audioContext) {
+        audioContext.resume().then(() => {
+          beep();
+          alarmTimer = setInterval(beep, 360);
+        }).catch(() => {
+          status.textContent = 'TIME IS UP. Sound was blocked by the browser.';
+        });
+      } else {
+        status.textContent = 'TIME IS UP. Sound was unavailable. Tap STOP and try again.';
       }
     }
 
@@ -137,6 +137,10 @@
       clearTimeout(timer);
       timer = null;
       clearAlarm();
+      if (audioContext) {
+        audioContext.close().catch(() => {});
+        audioContext = null;
+      }
       running = false;
       dare.style.display = 'none';
       stopButton.style.display = 'none';
@@ -159,13 +163,16 @@
       playButton.disabled = true;
       settings.style.display = 'none';
       status.textContent = 'Get ready… choosing your random time in 10 seconds.';
-      // Unlock audio while the user is still inside the click gesture.
+      // Create and unlock audio during the PLAY tap, then keep it alive.
       try {
-        audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        await audioContext.resume();
-        await audioContext.close();
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioContext = new AudioContextClass();
+          await audioContext.resume();
+        }
+      } catch (_) {
         audioContext = null;
-      } catch (_) {}
+      }
 
       timer = setTimeout(() => {
         const chosenSeconds = Math.floor(Math.random() * (max - min + 1)) + min;
