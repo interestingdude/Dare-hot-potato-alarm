@@ -1,0 +1,37 @@
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+body {
+  min-height: 100vh; margin: 0; padding: 22px; display: grid; place-items: center;
+  color: #fff; background: radial-gradient(ellipse at 50% 12%, #3b1452 0, #160d22 44%, #08070d 100%);
+}
+.panel {
+  width: min(100%, 520px); padding: 34px 26px; text-align: center;
+  border: 1px solid #ffffff24; border-radius: 26px; background: #17101ddd;
+  box-shadow: 0 24px 80px #0009;
+}
+.eyebrow { color: #c49bdc; font-size: .72rem; font-weight: 800; letter-spacing: .2em; }
+h1 { margin: 8px 0 0; font-size: clamp(4rem, 17vw, 6.5rem); line-height: 1; letter-spacing: -.09em; }
+h1 span { color: #bd43ff; }
+.subtitle { margin: 12px 0 30px; color: #bcb2c9; }
+.range { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
+.range label { color: #d9cbe4; font-size: .76rem; font-weight: 800; letter-spacing: .08em; }
+input {
+  width: 100%; margin-top: 8px; padding: 14px; border: 1px solid #62466f;
+  border-radius: 12px; background: #0c0912; color: white; font: inherit; font-size: 1.15rem;
+}
+small { display: block; margin-top: 5px; color: #9f91aa; font-weight: 400; letter-spacing: 0; }
+.count { margin-top: 25px; font-size: clamp(2.5rem, 11vw, 4rem); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.05em; }
+.status { min-height: 48px; margin: 8px 0 18px; color: #d5c7df; }
+button {
+  width: 100%; padding: 17px 20px; border: 0; border-radius: 14px; cursor: pointer;
+  color: #fff; background: #a72df2; font: inherit; font-size: 1.1rem; font-weight: 900;
+  letter-spacing: .08em; box-shadow: 0 8px 30px #a72df255;
+}
+button:disabled { opacity: .6; cursor: wait; }
+button.stop { background: #e13b52; box-shadow: 0 8px 30px #e13b5255; }
+[hidden] { display: none !important; }
+.dare { display: none; margin: 20px 0; color: #ff3158; font-size: clamp(4rem, 19vw, 8rem); line-height: 1; font-weight: 1000; letter-spacing: -.09em; text-shadow: 0 0 18px #ff3158aa, 0 0 55px #ff315877; }
+.dare.visible { display: block; animation: pulse .5s infinite alternate; }
+.footnote { margin: 24px 0 0; color: #897b95; font-size: .75rem; }
+@keyframes pulse { to { transform: scale(1.07); } }
+@media (max-width: 390px) { .panel { padding: 28px 18px; } }

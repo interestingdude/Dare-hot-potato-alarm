@@ -4,196 +4,123 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DARE!</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      background: radial-gradient(circle at 50% 20%, #321047 0, #130b20 42%, #08070d 100%);
-      color: #fff; padding: 22px;
-    }
-    main {
-      width: min(100%, 520px); text-align: center; padding: 34px 26px;
-      border: 1px solid #ffffff20; border-radius: 26px;
-      background: #17101dcc; box-shadow: 0 24px 80px #0008;
-    }
-    h1 { margin: 0 0 8px; font-size: clamp(3.5rem, 15vw, 6rem); letter-spacing: -.08em; }
-    .sub { color: #bcb2c9; margin: 0 0 30px; }
-    .ranges { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
-    label { color: #d8cde2; font-size: .9rem; }
-    input {
-      display: block; width: 100%; margin-top: 8px; padding: 14px;
-      color: white; background: #0c0912; border: 1px solid #554261;
-      border-radius: 12px; font: inherit; font-size: 1.1rem;
-    }
-    .unit { color: #a99bb5; font-size: .8rem; margin-top: 6px; }
-    button {
-      width: 100%; border: 0; border-radius: 14px; padding: 17px 20px;
-      margin-top: 24px; color: white; background: #a72df2;
-      font: inherit; font-weight: 850; font-size: 1.15rem; letter-spacing: .08em;
-      cursor: pointer; box-shadow: 0 8px 30px #a72df255;
-    }
-    button:active { transform: scale(.985); }
-    button:disabled { opacity: .45; cursor: not-allowed; }
-    #stop { background: #e13b52; box-shadow: 0 8px 30px #e13b5255; display: none; }
-    #status { min-height: 56px; margin: 24px 0 0; color: #d7c9e2; font-size: 1rem; }
-    #dare {
-      display: none; font-size: clamp(4rem, 19vw, 8rem); line-height: 1;
-      color: #ff3158; font-weight: 1000; letter-spacing: -.08em;
-      text-shadow: 0 0 18px #ff3158aa, 0 0 55px #ff315877;
-      animation: pulse .55s infinite alternate;
-    }
-    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
-    .hint { margin: 24px 0 0; color: #887b94; font-size: .78rem; }
-    @media (max-width: 390px) { main { padding: 28px 18px; } }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main>
-    <h1>DARE<span style="color:#b43cff">!</span></h1>
-    <p class="sub">A random-timing challenge.</p>
+  <main class="panel">
+    <div class="eyebrow">RANDOM TIMER CHALLENGE</div>
+    <h1>DARE<span>!</span></h1>
+    <p class="subtitle">You won't know when it's coming.</p>
 
-    <section class="ranges" id="settings">
-      <label>Minimum delay
-        <input id="min" type="number" min="1" max="86400" value="10">
-        <div class="unit">seconds</div>
+    <section class="range" id="settings">
+      <label>MINIMUM
+        <input id="minimum" type="number" min="1" max="86400" value="10">
+        <small>seconds</small>
       </label>
-      <label>Maximum delay
-        <input id="max" type="number" min="1" max="86400" value="60">
-        <div class="unit">seconds</div>
+      <label>MAXIMUM
+        <input id="maximum" type="number" min="1" max="86400" value="60">
+        <small>seconds</small>
       </label>
     </section>
 
-    <button id="play">▶ PLAY</button>
-    <div id="status" role="status" aria-live="polite">Set your range, then press PLAY.</div>
-    <div id="dare">DARE!</div>
-    <button id="stop">■ STOP ALARM</button>
-    <p class="hint">Keep this page open. Alarm volume depends on your device.</p>
+    <div class="count" id="count">—</div>
+    <p class="status" id="status" aria-live="polite">Choose a range and press PLAY.</p>
+    <button id="play">▶ &nbsp; PLAY</button>
+    <div class="dare" id="dare" aria-live="assertive">DARE!</div>
+    <button id="stop" class="stop">■ &nbsp; STOP ALARM</button>
+    <p class="footnote">Keep this page open. Set your device volume before starting.</p>
   </main>
 
+  <audio id="alarm" src="alarm.wav" preload="auto" loop></audio>
   <script>
-    const minInput = document.getElementById('min');
-    const maxInput = document.getElementById('max');
-    const playButton = document.getElementById('play');
-    const stopButton = document.getElementById('stop');
-    const status = document.getElementById('status');
-    const dare = document.getElementById('dare');
-    const settings = document.getElementById('settings');
+    const $ = id => document.getElementById(id);
+    const alarm = $('alarm');
+    let startDelay = null, deadline = null, ticker = null, running = false;
 
-    let timer = null;
-    let alarmTimer = null;
-    let audioContext = null;
-    let alarmOscillators = [];
-    let running = false;
-
-    function clearAlarm() {
-      if (alarmTimer) clearInterval(alarmTimer);
-      alarmTimer = null;
-      alarmOscillators.forEach(osc => {
-        try { osc.stop(); } catch (_) {}
-      });
-      alarmOscillators = [];
-      // Keep the click-unlocked AudioContext alive until reset.
-    }
-
-    function beep() {
-      if (!audioContext || audioContext.state === 'closed') return;
-      const now = audioContext.currentTime;
-      [880, 1175].forEach(frequency => {
-        const oscillator = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        oscillator.type = 'square';
-        oscillator.frequency.setValueAtTime(frequency, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.55, now + 0.025);
-        gain.gain.setValueAtTime(0.55, now + 0.20);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
-        oscillator.connect(gain);
-        gain.connect(audioContext.destination);
-        oscillator.start(now);
-        oscillator.stop(now + 0.28);
-      });
-    }
-
-    function startAlarm() {
-      dare.style.display = 'block';
-      status.textContent = 'TIME IS UP.';
-      stopButton.style.display = 'block';
-      playButton.style.display = 'none';
-
-      if (audioContext) {
-        audioContext.resume().then(() => {
-          beep();
-          alarmTimer = setInterval(beep, 360);
-        }).catch(() => {
-          status.textContent = 'TIME IS UP. Sound was blocked by the browser.';
-        });
-      } else {
-        status.textContent = 'TIME IS UP. Sound was unavailable. Tap STOP and try again.';
-      }
-    }
-
-    function reset() {
-      clearTimeout(timer);
-      timer = null;
-      clearAlarm();
-      if (audioContext) {
-        audioContext.close().catch(() => {});
-        audioContext = null;
-      }
+    function stopAll() {
+      clearTimeout(startDelay);
+      clearTimeout(deadline);
+      clearInterval(ticker);
+      startDelay = deadline = ticker = null;
+      alarm.pause();
+      alarm.currentTime = 0;
       running = false;
-      dare.style.display = 'none';
-      stopButton.style.display = 'none';
-      playButton.style.display = 'block';
-      playButton.disabled = false;
-      settings.style.display = 'grid';
+      $('settings').hidden = false;
+      $('count').textContent = '—';
+      $('dare').classList.remove('visible');
+      $('stop').hidden = true;
+      $('play').hidden = false;
+      $('play').disabled = false;
+      $('status').textContent = 'Choose a range and press PLAY.';
     }
 
-    playButton.addEventListener('click', async () => {
-      if (running) return;
-      const min = Number(minInput.value);
-      const max = Number(maxInput.value);
+    function soundAlarm() {
+      $('count').textContent = '00:00';
+      $('status').textContent = 'TIME IS UP.';
+      $('dare').classList.add('visible');
+      $('stop').hidden = false;
+      $('play').hidden = true;
+      // The audio element is preloaded and primed by the PLAY tap.
+      alarm.currentTime = 0;
+      alarm.play().catch(() => {
+        $('status').textContent = 'TIME IS UP — tap the screen once to allow sound, then press STOP and try again.';
+      });
+    }
 
-      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min || max > 86400) {
-        status.textContent = 'Enter whole seconds: minimum must be at least 1, and maximum must be greater than or equal to minimum.';
+    $('play').addEventListener('click', async () => {
+      if (running) return;
+      const min = Number($('minimum').value);
+      const max = Number($('maximum').value);
+      if (!Number.isInteger(min) || !Number.isInteger(max) ||
+          min < 1 || max < min || max > 86400) {
+        $('status').textContent = 'Enter whole seconds. Minimum must be at least 1 and maximum must be at least minimum.';
         return;
       }
 
       running = true;
-      playButton.disabled = true;
-      settings.style.display = 'none';
-      status.textContent = 'Get ready… choosing your random time in 10 seconds.';
-      // Create and unlock audio during the PLAY tap, then keep it alive.
+      $('play').disabled = true;
+      $('settings').hidden = true;
+      $('status').textContent = 'Get ready… choosing a random delay in 10 seconds.';
+      $('count').textContent = '10';
+
+      // Prime the media element inside the direct user click on iOS Safari.
       try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) {
-          audioContext = new AudioContextClass();
-          await audioContext.resume();
-        }
+        alarm.muted = true;
+        await alarm.play();
+        alarm.pause();
+        alarm.currentTime = 0;
+        alarm.muted = false;
       } catch (_) {
-        audioContext = null;
+        alarm.muted = false;
       }
 
-      timer = setTimeout(() => {
-        const chosenSeconds = Math.floor(Math.random() * (max - min + 1)) + min;
-        const chosenMs = chosenSeconds * 1000;
-        const endAt = Date.now() + chosenMs;
-        status.textContent = `Random timer selected.`;
+      let warmup = 10;
+      ticker = setInterval(() => {
+        warmup--;
+        if (warmup > 0) $('count').textContent = String(warmup);
+      }, 1000);
+
+      startDelay = setTimeout(() => {
+        clearInterval(ticker);
+        const seconds = Math.floor(Math.random() * (max - min + 1)) + min;
+        const endAt = Date.now() + seconds * 1000;
+        $('status').textContent = 'Random timer running…';
         const update = () => {
-          const remaining = Math.max(0, endAt - Date.now());
-          if (remaining <= 0) {
-            clearInterval(countdown);
-            startAlarm();
-          } else {
-            status.textContent = `Timer running: ${(remaining / 1000).toFixed(1)} seconds`;
+          const left = Math.max(0, endAt - Date.now());
+          const whole = Math.ceil(left / 1000);
+          $('count').textContent = `${String(Math.floor(whole / 60)).padStart(2,'0')}:${String(whole % 60).padStart(2,'0')}`;
+          if (left <= 0) {
+            clearInterval(ticker);
+            ticker = null;
+            soundAlarm();
           }
         };
-        const countdown = setInterval(update, 100);
+        ticker = setInterval(update, 100);
         update();
       }, 10000);
     });
 
-    stopButton.addEventListener('click', reset);
+    $('stop').addEventListener('click', stopAll);
   </script>
 </body>
 </html>
